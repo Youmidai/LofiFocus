@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, status
 from app.api.deps import (
     AdminDep,
     DbDep,
+    EventPublisherDep,
     MoodRepoDep,
     PlaylistRepoDep,
     TrackRepoDep,
@@ -51,9 +52,11 @@ def create_playlist(
     playlists: PlaylistRepoDep,
     moods: MoodRepoDep,
     tracks: TrackRepoDep,
+    publisher: EventPublisherDep,
     db: DbDep,
 ) -> Playlist:
-    if moods.read(data.mood_id) is None:
+    mood = moods.read(data.mood_id)
+    if mood is None:
         raise not_found("Mood")
     playlist = playlists.create(
         title=data.title,
@@ -63,6 +66,17 @@ def create_playlist(
         tracks=load_tracks(tracks, data.track_ids),
     )
     db.commit()
+    publisher.publish(
+        "playlist.created",
+        {
+            "playlist_id": playlist.id,
+            "title": playlist.title,
+            "mood_id": mood.id,
+            "mood_name": mood.name,
+            "tracks_count": len(playlist.tracks),
+            "created_by": admin.id,
+        },
+    )
     return playlist
 
 

@@ -1,4 +1,4 @@
-.PHONY: test init-db run serve lint run-grpc
+.PHONY: test init-db run serve lint run-grpc run-notifications
 
 test:
 	pytest tests/ -v
@@ -18,3 +18,6 @@ lint:
 
 run-grpc:
 	python -m grpc_service.recommendation_server
+
+run-notifications:
+	python -m notification_service.main
