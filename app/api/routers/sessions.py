@@ -2,7 +2,14 @@ from datetime import UTC, datetime
 
 from fastapi import APIRouter, HTTPException, status
 
-from app.api.deps import DbDep, ListenerDep, PlaylistRepoDep, SessionRepoDep, not_found
+from app.api.deps import (
+    DbDep,
+    EventPublisherDep,
+    ListenerDep,
+    PlaylistRepoDep,
+    SessionRepoDep,
+    not_found,
+)
 from app.api.schemas import FocusSessionCreate, FocusSessionOut
 from app.models.FocusSession import FocusSession
 
@@ -23,9 +30,11 @@ def start_session(
     listener: ListenerDep,
     sessions: SessionRepoDep,
     playlists: PlaylistRepoDep,
+    publisher: EventPublisherDep,
     db: DbDep,
 ) -> FocusSession:
-    if playlists.read(data.playlist_id) is None:
+    playlist = playlists.read(data.playlist_id)
+    if playlist is None:
         raise not_found("Playlist")
     if any(s.status == "active" for s in sessions.list_by_listener(listener.id)):
         raise HTTPException(status.HTTP_409_CONFLICT, "You already have an active session")
@@ -37,6 +46,18 @@ def start_session(
         status="active",
     )
     db.commit()
+    publisher.publish(
+        "session.started",
+        {
+            "listener_id": listener.id,
+            "username": listener.username,
+            "session_id": session.id,
+            "playlist_id": playlist.id,
+            "playlist_title": playlist.title,
+            "planned_duration_sec": session.planned_duration_sec,
+            "started_at": session.started_at.isoformat(),
+        },
+    )
     return session
 
 
@@ -55,11 +76,37 @@ def finish_session(
     session_id: int,
     listener: ListenerDep,
     sessions: SessionRepoDep,
+    publisher: EventPublisherDep,
     db: DbDep,
 ) -> FocusSession:
     session = _own_session(sessions, listener, session_id)
     if session.status != "active":
         raise HTTPException(status.HTTP_409_CONFLICT, "Session is not active")
-    sessions.update(session.id, status="completed", ended_at=datetime.now(UTC))
+    ended_at = datetime.now(UTC)
+    sessions.update(session.id, status="completed", ended_at=ended_at)
     db.commit()
+
+    started_at = session.started_at
+    if started_at.tzinfo is None:
+        started_at = started_at.replace(tzinfo=UTC)
+    actual_duration_sec = max(0, int((ended_at - started_at).total_seconds()))
+    completed_count = sum(
+        1 for s in sessions.list_by_listener(listener.id) if s.status == "completed"
+    )
+
+    publisher.publish(
+        "session.finished",
+        {
+            "listener_id": listener.id,
+            "username": listener.username,
+            "session_id": session.id,
+            "playlist_id": session.playlist_id,
+            "playlist_title": session.playlist.title if session.playlist else "",
+            "planned_duration_sec": session.planned_duration_sec,
+            "actual_duration_sec": actual_duration_sec,
+            "status": session.status,
+            "ended_at": ended_at.isoformat(),
+            "completed_sessions_count": completed_count,
+        },
+    )
     return session

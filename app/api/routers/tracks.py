@@ -2,7 +2,16 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, status
 
-from app.api.deps import AdminDep, DbDep, MoodRepoDep, TrackRepoDep, get_current_admin, get_current_user, not_found
+from app.api.deps import (
+    AdminDep,
+    DbDep,
+    EventPublisherDep,
+    MoodRepoDep,
+    TrackRepoDep,
+    get_current_admin,
+    get_current_user,
+    not_found,
+)
 from app.api.schemas import TrackCreate, TrackOut, TrackUpdate
 from app.models.Mood import Mood
 from app.models.Track import Track
@@ -48,17 +57,30 @@ def create_track(
     admin: AdminDep,
     tracks: TrackRepoDep,
     moods: MoodRepoDep,
+    publisher: EventPublisherDep,
     db: DbDep,
 ) -> Track:
+    loaded_moods = load_moods(moods, data.mood_ids)
     track = tracks.create(
         title=data.title,
         file_url=data.file_url,
         duration_sec=data.duration_sec,
         bpm=data.bpm,
         added_by_id=admin.id,
-        moods=load_moods(moods, data.mood_ids),
+        moods=loaded_moods,
     )
     db.commit()
+    publisher.publish(
+        "track.created",
+        {
+            "track_id": track.id,
+            "title": track.title,
+            "bpm": track.bpm,
+            "duration_sec": track.duration_sec,
+            "mood_names": [m.name for m in loaded_moods],
+            "added_by_id": admin.id,
+        },
+    )
     return track
 
 

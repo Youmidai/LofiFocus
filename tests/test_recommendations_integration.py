@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db
+from app.api.deps import get_db, get_event_publisher
 from app.main import app
 from app.core.security import hash_password
 from app.models.Administrator import Administrator
@@ -34,9 +34,15 @@ def api_db(engine) -> Iterator[Session]:
         connection.close()
 
 
+class _NoopEventPublisher:
+    def publish(self, event_type: str, payload: dict) -> None:
+        pass
+
+
 @pytest.fixture
 def client(api_db) -> TestClient:
     app.dependency_overrides[get_db] = lambda: api_db
+    app.dependency_overrides[get_event_publisher] = lambda: _NoopEventPublisher()
     try:
         yield TestClient(app)
     finally:

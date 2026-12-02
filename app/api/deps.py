@@ -20,6 +20,7 @@ from app.repositories.PlaylistRepo import PlaylistRepo
 from app.repositories.TrackRepo import TrackRepo
 from app.repositories.UserRepo import UserRepository
 from app.services.auth_service import AuthService
+from app.services.event_publisher import EventPublisher, RabbitMQEventPublisher
 
 # tokenUrl нужен Swagger UI: кнопка Authorize отправляет форму на POST /login
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="login")
@@ -87,7 +88,12 @@ def get_auth_service(users: UserRepoDep, listeners: ListenerRepoDep) -> AuthServ
     return AuthService(users, listeners)
 
 
+def get_event_publisher() -> EventPublisher:
+    return RabbitMQEventPublisher()
+
+
 AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
+EventPublisherDep = Annotated[EventPublisher, Depends(get_event_publisher)]
 
 
 # ---------- Аутентификация и авторизация ----------
