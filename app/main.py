@@ -1,7 +1,7 @@
 """Точка входа REST API.
 
-Запуск для разработки:  uvicorn app.api.main:app --reload
-Запуск на сервере:      gunicorn -c gunicorn.conf.py app.api.main:app
+Запуск для разработки:  uvicorn app.main:app --reload
+Запуск в контейнере:    uvicorn app.main:app --host 0.0.0.0 --port 8000
 """
 
 from fastapi import FastAPI, Request, status

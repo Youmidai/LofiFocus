@@ -8,6 +8,7 @@ from concurrent import futures
 import grpc
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.db.session import SessionLocal, init_db
 from app.repositories.FocusSessionRepo import FocusSessionRepo
 from app.repositories.PlaylistRepo import PlaylistRepo
@@ -16,17 +17,22 @@ from proto import recommendations_pb2, recommendations_pb2_grpc
 
 
 class RecommendationService(recommendations_pb2_grpc.RecommendationServiceServicer):
-    def __init__(self, db: Session) -> None:
+    def __init__(self, db: Session | None = None) -> None:
         self.db = db
-        self.sessions = FocusSessionRepo(db)
-        self.playlists = PlaylistRepo(db)
-        self.tracks = TrackRepo(db)
+        if db is not None:
+            self.sessions = FocusSessionRepo(db)
+            self.playlists = PlaylistRepo(db)
+            self.tracks = TrackRepo(db)
 
     def RecommendPlaylists(
         self,
         request: recommendations_pb2.PlaylistRecommendationRequest,
         context: grpc.ServicerContext,
     ) -> recommendations_pb2.PlaylistRecommendationResponse:
+        # В работающем сервисе каждый RPC получает свою сессию БД.
+        if self.db is None:
+            with SessionLocal() as db:
+                return RecommendationService(db).RecommendPlaylists(request, context)
         limit = request.limit or 10
 
         # берём все сессии слушателя и считаем, какие плейлисты встречаются чаще
@@ -54,6 +60,9 @@ class RecommendationService(recommendations_pb2_grpc.RecommendationServiceServic
         request: recommendations_pb2.TrackRecommendationRequest,
         context: grpc.ServicerContext,
     ) -> recommendations_pb2.TrackRecommendationResponse:
+        if self.db is None:
+            with SessionLocal() as db:
+                return RecommendationService(db).RecommendTracks(request, context)
         limit = request.limit or 10
 
         sessions = self.sessions.list_by_listener(request.listener_id) if request.listener_id else self.sessions.list_active()
@@ -78,14 +87,15 @@ class RecommendationService(recommendations_pb2_grpc.RecommendationServiceServic
         return response
 
 
-def serve(port: int = 50051) -> None:
-    init_db()
+def serve(port: int | None = None) -> None:
+    # В Compose таблицы создаёт db-init до старта API и gRPC.
+    if settings.grpc_init_db:
+        init_db()
     server = grpc.server(futures.ThreadPoolExecutor(max_workers=10))
-    db = SessionLocal()
     recommendations_pb2_grpc.add_RecommendationServiceServicer_to_server(
-        RecommendationService(db), server,
+        RecommendationService(), server,
     )
-    server.add_insecure_port(f"[::]:{port}")
+    server.add_insecure_port(f"[::]:{port if port is not None else settings.grpc_port}")
     server.start()
     server.wait_for_termination()
 

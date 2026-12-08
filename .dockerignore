@@ -1,0 +1,18 @@
+# В контекст сборки попадают только исходники и конфигурация контейнеров.
+**
+!docker/
+!docker/**
+!app/
+!app/**
+!grpc_service/
+!grpc_service/**
+!notification_service/
+!notification_service/**
+!proto/
+!proto/**
+!clients/
+!clients/**
+!static/
+!static/**
+**/__pycache__/
+**/*.py[cod]

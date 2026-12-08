@@ -13,8 +13,8 @@ import websockets
 from websockets.asyncio.server import ServerConnection
 from websockets.exceptions import ConnectionClosed
 
-from app.core.config import config
-from app.core.security import decode_access_token
+from app.core.config import settings
+from app.core.tokens import decode_access_token
 from notification_service.consumer import RabbitMQConsumer
 from notification_service.manager import ConnectionManager
 
@@ -79,8 +79,8 @@ async def run_server(
     host: str | None = None,
     port: int | None = None,
 ) -> None:
-    listen_host = host or config["notification_host"]
-    listen_port = port if port is not None else config["notification_port"]
+    listen_host = host or settings.notification_host
+    listen_port = port if port is not None else settings.notification_port
 
     await consumer.start()
     try:

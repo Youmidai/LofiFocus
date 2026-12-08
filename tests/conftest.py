@@ -2,7 +2,7 @@ import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
 
-from app.core.config import config
+from app.core.config import get_db_url
 from app.models.Base import Base
 from datetime import datetime, UTC
 
@@ -20,8 +20,8 @@ TEST_DB_NAME = "lofidb_test"
 
 def _admin_engine():
     return create_engine(
-        f"postgresql+psycopg2://{config['admin_user']}:{config['admin_password']}"
-        f"@{config['db_host']}/postgres?client_encoding=utf8",
+        get_db_url("postgres"),
+        connect_args={"client_encoding": "utf8"},
         isolation_level="AUTOCOMMIT",
     )
 
@@ -62,8 +62,8 @@ def engine():
     _create_test_db()
 
     test_engine = create_engine(
-        f"postgresql+psycopg2://{config['admin_user']}:{config['admin_password']}"
-        f"@{config['db_host']}/{TEST_DB_NAME}?client_encoding=utf8",
+        get_db_url(TEST_DB_NAME),
+        connect_args={"client_encoding": "utf8"},
     )
     Base.metadata.create_all(test_engine)
 

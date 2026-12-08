@@ -8,7 +8,7 @@ from typing import Any, Protocol
 import pika
 from pika.exceptions import AMQPError
 
-from app.core.config import config
+from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -29,12 +29,12 @@ class RabbitMQEventPublisher:
         exchange: str | None = None,
         queue: str | None = None,
     ) -> None:
-        self.host = host or config["rabbitmq_host"]
-        self.port = port or config["rabbitmq_port"]
-        self.user = user or config["rabbitmq_user"]
-        self.password = password or config["rabbitmq_password"]
-        self.exchange = exchange or config["rabbitmq_exchange"]
-        self.queue = queue or config["rabbitmq_queue"]
+        self.host = host or settings.rabbitmq_host
+        self.port = port or settings.rabbitmq_port
+        self.user = user or settings.rabbitmq_user
+        self.password = password or settings.rabbitmq_password
+        self.exchange = exchange or settings.rabbitmq_exchange
+        self.queue = queue or settings.rabbitmq_queue
 
     def publish(self, event_type: str, payload: dict[str, Any]) -> None:
         message: dict[str, Any] = {

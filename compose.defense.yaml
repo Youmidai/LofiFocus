@@ -1,0 +1,31 @@
+# Дополнение для задания на защите: два API и два Nginx.
+services:
+  api-2:
+    extends:
+      file: compose.yaml
+      service: api
+
+  nginx-2:
+    image: lofifocus-nginx:lab5
+    build:
+      context: .
+      dockerfile: docker/nginx/Dockerfile
+    environment:
+      API_HOST: api-2
+      API_PORT: "8000"
+      NOTIFICATION_HOST: notifications
+      NOTIFICATION_PORT: "8001"
+    ports:
+      - "${HTTP_PORT_2:-8081}:80"
+    networks: [backend, events]
+    depends_on:
+      api-2:
+        condition: service_healthy
+      notifications:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
