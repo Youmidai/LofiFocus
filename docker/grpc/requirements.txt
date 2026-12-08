@@ -1,0 +1,5 @@
+SQLAlchemy==2.0.52
+psycopg2-binary==2.9.12
+grpcio==1.85.1
+protobuf==7.35.1
+pydantic-settings==2.16.1

@@ -1,16 +1,17 @@
 """Минимальный gRPC-клиент для RecommendationService."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import grpc
 
+from app.core.config import settings
 from proto import recommendations_pb2, recommendations_pb2_grpc
 
 
 @dataclass
 class RecommendationClientConfig:
-    host: str = "localhost"
-    port: int = 50051
+    host: str = field(default_factory=lambda: settings.grpc_host)
+    port: int = field(default_factory=lambda: settings.grpc_port)
 
     @property
     def target(self) -> str:

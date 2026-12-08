@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from websockets.exceptions import ConnectionClosedError
 
 from app.api.deps import get_db, get_event_publisher
-from app.core.config import config
+from app.core.config import settings
 from app.core.security import create_access_token, hash_password
 from app.main import app as api_app
 from app.models.Administrator import Administrator
@@ -348,7 +348,7 @@ def test_websocket_delivers_missed_notifications_after_reconnect() -> None:
 
 # ---------- Интеграционные тесты с реальным RabbitMQ ----------
 def _is_rabbitmq_available() -> bool:
-    addr = (config["rabbitmq_host"], config["rabbitmq_port"])
+    addr = (settings.rabbitmq_host, settings.rabbitmq_port)
     try:
         with socket.create_connection(addr, timeout=1):
             return True

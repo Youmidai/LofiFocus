@@ -1,0 +1,188 @@
+name: lofifocus
+
+x-db-environment: &db-environment
+  DB_HOST: postgres
+  DB_PORT: "5432"
+  DB_NAME: ${DB_NAME:-lofidb}
+  DB_USER: ${DB_USER:-admin}
+  DB_PASSWORD: ${DB_PASSWORD:-admin123}
+  SQL_ECHO: ${SQL_ECHO:-false}
+
+x-rabbit-environment: &rabbit-environment
+  RABBITMQ_HOST: rabbitmq
+  RABBITMQ_PORT: "5672"
+  RABBITMQ_USER: ${RABBITMQ_USER:-lofifocus}
+  RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-lofifocus123}
+  RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-lofifocus.events}
+  RABBITMQ_QUEUE: ${RABBITMQ_QUEUE:-lofifocus.notifications}
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${DB_NAME:-lofidb}
+      POSTGRES_USER: ${DB_USER:-admin}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-admin123}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:4.1-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-lofifocus}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-lofifocus123}
+    ports:
+      - "${RABBITMQ_UI_PORT:-15672}:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    hostname: rabbitmq
+    networks: [events]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+  db-init:
+    image: lofifocus-grpc:lab5
+    build:
+      context: .
+      dockerfile: docker/grpc/Dockerfile
+    command: ["python", "-m", "app.db.bootstrap"]
+    environment: *db-environment
+    networks: [backend]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  grpc:
+    image: lofifocus-grpc:lab5
+    build:
+      context: .
+      dockerfile: docker/grpc/Dockerfile
+    environment:
+      <<: *db-environment
+      GRPC_PORT: "50051"
+      GRPC_INIT_DB: "false"
+    expose: ["50051"]
+    networks: [backend]
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import grpc; grpc.channel_ready_future(grpc.insecure_channel('localhost:50051')).result(timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  api:
+    image: lofifocus-api:lab5
+    build:
+      context: .
+      dockerfile: docker/api/Dockerfile
+    environment:
+      <<: [*db-environment, *rabbit-environment]
+      GRPC_HOST: grpc
+      GRPC_PORT: "50051"
+      JWT_SECRET: ${JWT_SECRET:-lab5-shared-demo-secret}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-60}
+      DEMO_ADMIN_USERNAME: ${DEMO_ADMIN_USERNAME:-demo-admin}
+      DEMO_ADMIN_PASSWORD: ${DEMO_ADMIN_PASSWORD:-admin12345}
+      DEMO_USERNAME: ${DEMO_USERNAME:-demo}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-demo12345}
+    expose: ["8000"]
+    networks: [backend, events]
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+      grpc:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://localhost:8000/health', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  notifications:
+    image: lofifocus-notifications:lab5
+    build:
+      context: .
+      dockerfile: docker/notifications/Dockerfile
+    environment:
+      <<: *rabbit-environment
+      JWT_SECRET: ${JWT_SECRET:-lab5-shared-demo-secret}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      NOTIFICATION_HOST: "0.0.0.0"
+      NOTIFICATION_PORT: "8001"
+    expose: ["8001"]
+    networks: [events]
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('localhost', 8001), timeout=3).close()"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  nginx:
+    image: lofifocus-nginx:lab5
+    build:
+      context: .
+      dockerfile: docker/nginx/Dockerfile
+    environment:
+      API_HOST: api
+      API_PORT: "8000"
+      NOTIFICATION_HOST: notifications
+      NOTIFICATION_PORT: "8001"
+    ports:
+      - "${HTTP_PORT:-8080}:80"
+    networks: [backend, events]
+    depends_on:
+      api:
+        condition: service_healthy
+      notifications:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  client:
+    profiles: [tools]
+    image: lofifocus-client:lab5
+    build:
+      context: .
+      dockerfile: docker/client/Dockerfile
+    command: ["--api-url", "http://nginx", "--ws-url", "ws://nginx/ws", "--username", "demo", "--password", "demo12345"]
+    networks: [events]
+    depends_on:
+      nginx:
+        condition: service_healthy
+
+networks:
+  backend:
+    driver: bridge
+  events:
+    driver: bridge
+
+volumes:
+  postgres-data:
+  rabbitmq-data:

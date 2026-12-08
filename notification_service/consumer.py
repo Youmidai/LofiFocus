@@ -9,7 +9,7 @@ from typing import Any
 import aio_pika
 from aio_pika.abc import AbstractIncomingMessage, AbstractRobustConnection
 
-from app.core.config import config, get_rabbitmq_url
+from app.core.config import settings, get_rabbitmq_url
 from notification_service.formatter import format_event
 from notification_service.manager import ConnectionManager
 
@@ -37,8 +37,8 @@ class RabbitMQConsumer:
     ) -> None:
         self.manager = manager
         self.url = url or get_rabbitmq_url()
-        self.exchange_name = exchange_name or config["rabbitmq_exchange"]
-        self.queue_name = queue_name or config["rabbitmq_queue"]
+        self.exchange_name = exchange_name or settings.rabbitmq_exchange
+        self.queue_name = queue_name or settings.rabbitmq_queue
         self.routing_key = routing_key
         self._connection: AbstractRobustConnection | None = None
         self._task: asyncio.Task[None] | None = None
